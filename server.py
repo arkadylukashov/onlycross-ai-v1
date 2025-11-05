@@ -108,7 +108,8 @@ async def detect(body: DetectRequest):
 			"status": True,
 			"data": {
 				"is_shoe": bool(result.get("is_shoe", False)),
-				"type": result.get("type") if result.get("is_shoe") else None
+				"type": result.get("type") if result.get("is_shoe") else None,
+				"confidence": round(result.get("confidence", 0.0), 2)
 			}
 		}
 	except Exception as e:
