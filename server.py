@@ -6,11 +6,13 @@ from typing import Optional
 import httpx
 
 from modules.shoe_detector import ShoePredictor
+from modules.color_detector import ColorDetector
 
 app = FastAPI(title="OnlyCross AI", version="1.0")
 
-# Load predictor once at startup
+# Load predictor and color detector once at startup
 _predictor: Optional[ShoePredictor] = None
+_color_detector: Optional[ColorDetector] = None
 
 
 class DetectRequest(BaseModel):
@@ -23,6 +25,13 @@ def get_predictor() -> ShoePredictor:
 	if _predictor is None:
 		_predictor = ShoePredictor(model_type='mobilenetv2')
 	return _predictor
+
+
+def get_color_detector() -> ColorDetector:
+	global _color_detector
+	if _color_detector is None:
+		_color_detector = ColorDetector()
+	return _color_detector
 
 
 @app.post("/v1/detect")
@@ -93,7 +102,7 @@ async def detect(body: DetectRequest):
 		else:
 			image_base64 = None
 
-		# Predict
+		# Predict shoe type
 		result = predictor.predict_from_base64(image_base64)
 		if result is None:
 			return JSONResponse(status_code=500, content={
@@ -104,13 +113,27 @@ async def detect(body: DetectRequest):
 				}
 			})
 
+		# Detect colors
+		color_detector = get_color_detector()
+		color_result = color_detector.detect_colors_from_base64(image_base64, max_colors=3)
+
+		# Build response
+		response_data = {
+			"is_shoe": bool(result.get("is_shoe", False)),
+			"type": result.get("type") if result.get("is_shoe") else None,
+			"confidence": round(result.get("confidence", 0.0), 2)
+		}
+
+		# Add color information if shoe is detected
+		if result.get("is_shoe"):
+			response_data["colors"] = {
+				"primary": color_result.get("primary", "unknown"),
+				"all": color_result.get("colors", [])
+			}
+
 		return {
 			"status": True,
-			"data": {
-				"is_shoe": bool(result.get("is_shoe", False)),
-				"type": result.get("type") if result.get("is_shoe") else None,
-				"confidence": round(result.get("confidence", 0.0), 2)
-			}
+			"data": response_data
 		}
 	except Exception as e:
 		return JSONResponse(status_code=500, content={
@@ -150,7 +173,15 @@ async def docs_root():
 						"status": True,
 						"data": {
 							"is_shoe": True,
-							"type": "sneaker"
+							"type": "sneaker",
+							"confidence": 95.5,
+							"colors": {
+								"primary": "red",
+								"all": [
+									{"name": "red", "rgb": [255, 0, 0], "percentage": 45.2},
+									{"name": "white", "rgb": [255, 255, 255], "percentage": 30.1}
+								]
+							}
 						}
 					},
 					"error": {
