@@ -170,4 +170,11 @@ async def docs_root():
 		}
 	}
 
+
+@app.get("/v1/health")
+async def health():
+    return {
+        "status": True
+    }
+
 # For local dev: uvicorn server:app --host 0.0.0.0 --port 8000 --reload
